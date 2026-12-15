@@ -1,0 +1,1430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Maison de l'Avent</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Playfair Display & Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Three.js (r128) & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <!-- Canvas Confetti for the Dramatic Pack Reveal -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+  <style>
+    :root {
+      --ivory: #FAF6EE;
+      --gold: #D49B2A;
+      --gold-bright: #FFE885;
+      --blush-top: #EED7DC;
+      --blush-bottom: #DFBFC6;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      /* Soft minimalist blush / dusty rose studio background contrasting the white & gold house */
+      background: radial-gradient(circle at 50% 44%, #F4E2E6 0%, #E7CDD3 55%, #D9B7BF 100%);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    .font-serif-luxury {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    /* Dramatic Golden Pack-Opening Flare Overlay */
+    #golden-flash-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at center,
+        rgba(255, 253, 235, 1) 0%,
+        rgba(255, 224, 115, 0.94) 28%,
+        rgba(218, 165, 32, 0.52) 58%,
+        rgba(218, 165, 32, 0) 85%);
+      transition: opacity 0.4s ease-out;
+    }
+
+    #golden-flash-overlay.active {
+      opacity: 1;
+      transition: opacity 0.16s ease-in;
+    }
+
+    /* Light-rays burst during pack reveal */
+    #sunburst-rays {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 185vmax;
+      height: 185vmax;
+      transform: translate(-50%, -50%) rotate(0deg);
+      z-index: 24;
+      pointer-events: none;
+      opacity: 0;
+      background: repeating-conic-gradient(
+        from 0deg,
+        rgba(255, 240, 165, 0.42) 0deg 8deg,
+        transparent 8deg 20deg
+      );
+      mask-image: radial-gradient(circle, rgba(0,0,0,1) 0%, rgba(0,0,0,0) 64%);
+      -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,1) 0%, rgba(0,0,0,0) 64%);
+      transition: opacity 0.35s ease;
+    }
+
+    #sunburst-rays.active {
+      opacity: 1;
+      animation: spinRays 16s linear infinite;
+    }
+
+    @keyframes spinRays {
+      from { transform: translate(-50%, -50%) rotate(0deg); }
+      to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+
+    /* Ivory & Gold Gift Reveal Card */
+    .maison-card {
+      background: linear-gradient(170deg, #FFFDF9 0%, #F9F2E4 100%);
+      color: #4A3920;
+      border: 1.5px solid #D49B2A;
+      box-shadow:
+        0 28px 65px -12px rgba(92, 58, 66, 0.38),
+        0 0 45px rgba(212, 155, 42, 0.28),
+        inset 0 0 0 4px #FAF6EE,
+        inset 0 0 0 5px rgba(212, 155, 42, 0.45);
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(212, 155, 42, 0.45);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Full-Viewport 3D WebGL Canvas (Zero On-Screen UI Clutter) -->
+  <div id="canvas-container"></div>
+
+  <!-- Dramatic Pack Reveal Light Overlays -->
+  <div id="sunburst-rays"></div>
+  <div id="golden-flash-overlay"></div>
+
+  <!-- Minimal Locked-Door Toast Pill (Only appears briefly if she taps a future door) -->
+  <div id="toast-banner" class="fixed bottom-8 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 translate-y-2 transition-all duration-300">
+    <div class="px-5 py-2.5 rounded-full bg-[#FAF6EE]/95 border border-[#D49B2A]/70 backdrop-blur-md shadow-xl text-center">
+      <p id="toast-text" class="font-serif-luxury text-sm font-medium tracking-wide text-[#6E4E1E]"></p>
+    </div>
+  </div>
+
+  <!-- Ivory & Gold Daily Surprise Reveal Modal -->
+  <div id="surprise-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-[#3d262c]/55 backdrop-blur-sm opacity-0 transition-opacity duration-300">
+    <div id="surprise-card" class="maison-card relative w-full max-w-lg max-h-[86vh] rounded-3xl p-6 sm:p-8 flex flex-col overflow-hidden transform scale-95 transition-transform duration-300">
+      
+      <div class="flex items-center justify-between mb-3">
+        <span id="modal-day-badge" class="inline-flex items-center px-3.5 py-1 rounded-full bg-[#D49B2A]/15 border border-[#D49B2A]/40 text-[#8A6114] text-xs font-semibold tracking-widest uppercase">
+          December 15
+        </span>
+        <button onclick="closeSurpriseModal()" aria-label="Close"
+          class="w-8 h-8 rounded-full bg-[#D49B2A]/10 hover:bg-[#D49B2A] hover:text-white text-[#7A5616] flex items-center justify-center transition text-lg font-medium">
+          &times;
+        </button>
+      </div>
+
+      <h2 id="modal-title" class="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#7A5616] leading-tight">
+        Today's Surprise
+      </h2>
+      <p id="modal-subtitle" class="text-xs uppercase tracking-[0.18em] text-[#A67C2E] font-semibold mt-1 mb-4">
+        Maison de l'Avent
+      </p>
+
+      <!-- Scrollable Content Body -->
+      <div class="custom-scroll overflow-y-auto pr-1 space-y-4 flex-1 text-sm sm:text-base leading-relaxed text-[#4A3920]">
+        
+        <!-- Optional Image -->
+        <div id="modal-image-wrapper" class="hidden rounded-2xl overflow-hidden border border-[#D49B2A]/45 shadow-sm">
+          <img id="modal-image" src="" alt="Surprise" class="w-full h-52 sm:h-60 object-cover"
+            onerror="this.parentElement.classList.add('hidden')" />
+        </div>
+
+        <!-- Optional YouTube Video Embed -->
+        <div id="modal-video-wrapper" class="hidden rounded-2xl overflow-hidden border border-[#D49B2A]/45 shadow-sm aspect-video bg-black">
+          <iframe id="modal-video-iframe" class="w-full h-full" src="" title="Video Surprise"
+            frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen>
+          </iframe>
+        </div>
+
+        <!-- Personal Message -->
+        <p id="modal-message" class="whitespace-pre-line font-normal"></p>
+
+        <!-- Optional Voucher Box -->
+        <div id="modal-voucher-box" class="hidden p-4 rounded-2xl bg-[#D49B2A]/10 border border-dashed border-[#D49B2A] text-center">
+          <span class="block text-[10px] uppercase tracking-widest text-[#8A6114] font-bold mb-1">Gift Voucher</span>
+          <p id="modal-voucher-text" class="font-serif-luxury text-base sm:text-lg font-semibold text-[#5C3F0E]"></p>
+        </div>
+      </div>
+
+      <!-- Simple Close Button -->
+      <div class="mt-5 pt-4 border-t border-[#D49B2A]/25 flex justify-end">
+        <button onclick="closeSurpriseModal()"
+          class="w-full sm:w-auto px-7 py-2.5 rounded-full bg-gradient-to-r from-[#C88E22] to-[#DFA93B] hover:from-[#b57e1b] hover:to-[#ce982e] text-white font-medium text-sm shadow-md transition">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 🎁 CREATOR CONFIGURATION & DAILY SURPRISES (DAYS 15 TO 24)
+     * =========================================================================
+     * - Days 1–14 are permanently set as ALREADY OPENED and completely inactive.
+     * - Set DEBUG_OVERRIDE_DAY to a number (e.g. 24) if you want to test future
+     *   doors locally, or leave as `null` to use the real December date.
+     */
+    const DEBUG_OVERRIDE_DAY = null;
+
+    const ADVENT_DAYS = {
+      15: {
+        title: "December 15 Surprise",
+        subtitle: "Maison de l'Avent",
+        message: "You opened today's door! Every single day leading up to Christmas has a little surprise waiting just for you.\n\nGet ready for a cozy evening together tonight!",
+        image: "",
+        videoUrl: "",
+        voucher: "1x Cozy Date Night Voucher ✨"
+      },
+      16: {
+        title: "Sweetest Treat",
+        subtitle: "December 16",
+        message: "Today is all about indulging your sweet tooth. Name your favorite dessert and it's yours tonight.",
+        image: "",
+        videoUrl: "",
+        voucher: "1x Dessert of Your Choice 🍨"
+      },
+      17: {
+        title: "One Week Until Christmas Eve",
+        subtitle: "December 17",
+        message: "Just a little reminder of how much I adore you. Check your messages later today for a special surprise!",
+        image: "",
+        videoUrl: "",
+        voucher: ""
+      },
+      18: {
+        title: "Cozy Night In",
+        subtitle: "December 18",
+        message: "Blankets, fairy lights, snacks, and your favorite movies—you have 100% control over the remote tonight.",
+        image: "",
+        videoUrl: "",
+        voucher: "VIP Movie Night Pass 🎬"
+      },
+      19: {
+        title: "A Little Pampering",
+        subtitle: "December 19",
+        message: "Switch off, relax, and let me take care of everything tonight.",
+        image: "",
+        videoUrl: "",
+        voucher: "Unlimited Backrub Voucher ✨"
+      },
+      20: {
+        title: "Winter Lights & Hot Chocolate",
+        subtitle: "December 20",
+        message: "Bundle up warm tonight—we're going out for hot drinks and a walk past the prettiest Christmas lights.",
+        image: "",
+        videoUrl: "",
+        voucher: "Evening Lights & Cocoa Date ☕"
+      },
+      21: {
+        title: "Winter Solstice",
+        subtitle: "December 21",
+        message: "On the longest night of the year, you are always my brightest light. Candlelit dinner on me tonight!",
+        image: "",
+        videoUrl: "",
+        voucher: "Candlelit Dinner Date 🕯️"
+      },
+      22: {
+        title: "Almost Christmas",
+        subtitle: "December 22",
+        message: "Only two more doors left on the maison! Look somewhere cozy at home tonight for a tiny early gift.",
+        image: "",
+        videoUrl: "",
+        voucher: "Mini Pre-Christmas Surprise 🎁"
+      },
+      23: {
+        title: "Christmas Eve Eve",
+        subtitle: "December 23",
+        message: "Before the holiday rush begins, tonight belongs purely to the two of us.",
+        image: "",
+        videoUrl: "",
+        voucher: "Zero-Stress Cozy Evening ✨"
+      },
+      24: {
+        title: "Joyeux Noël, My Love!",
+        subtitle: "December 24 • The Golden Roof Lantern",
+        message: "You lifted the golden crown of our Maison de l'Avent! ❤️\n\nThank you for making every single day magical. Merry Christmas!",
+        image: "",
+        videoUrl: "",
+        voucher: "🎄 Your Grand Christmas Surprise Awaits! 🎄"
+      }
+    };
+
+    // =========================================================================
+    // STATE & DATE LOCKING (DAYS 1-14 PRE-OPENED & INACTIVE)
+    // =========================================================================
+    const STORAGE_KEY = 'maison_blanche_dor_opened_v2';
+    const PRE_OPENED_DAYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+
+    const savedList = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const openedDoors = new Set([...PRE_OPENED_DAYS, ...savedList]);
+    let isAnimatingReveal = false;
+
+    function getEffectiveDecemberDay() {
+      if (typeof DEBUG_OVERRIDE_DAY === 'number') return DEBUG_OVERRIDE_DAY;
+      const now = new Date();
+      if (now.getMonth() === 11) {
+        return Math.min(24, Math.max(1, now.getDate()));
+      }
+      // Fallback if opened outside December
+      return 15;
+    }
+
+    function isDoorUnlocked(doorNum) {
+      return doorNum <= getEffectiveDecemberDay();
+    }
+
+    function saveOpenedDoors() {
+      const userOpened = [...openedDoors].filter((d) => d >= 15);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(userOpened));
+    }
+
+    // =========================================================================
+    // THREE.JS SCENE SETUP (MINIMALIST STUDIO WITH SOFT PINK CONTRAST)
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(6.8, 3.6, 8.6);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.enablePan = false;
+    controls.minDistance = 6.2;
+    controls.maxDistance = 16.5;
+    controls.maxPolarAngle = Math.PI * 0.54;
+    controls.minPolarAngle = Math.PI * 0.14;
+    controls.target.set(0, 1.55, 0);
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.55;
+
+    // Warm sunlit gallery lighting to make the ivory & gold gleam
+    const ambientLight = new THREE.AmbientLight(0xFFF6EB, 0.78);
+    scene.add(ambientLight);
+
+    const sunKeyLight = new THREE.DirectionalLight(0xFFF0D4, 0.95);
+    sunKeyLight.position.set(8, 13, 9);
+    sunKeyLight.castShadow = true;
+    sunKeyLight.shadow.mapSize.width = 1024;
+    sunKeyLight.shadow.mapSize.height = 1024;
+    sunKeyLight.shadow.bias = -0.0005;
+    scene.add(sunKeyLight);
+
+    const roseFillLight = new THREE.DirectionalLight(0xFFE4E8, 0.55);
+    roseFillLight.position.set(-9, 6, -7);
+    scene.add(roseFillLight);
+
+    const topGoldLight = new THREE.PointLight(0xFFE6A3, 0.45, 22);
+    topGoldLight.position.set(0, 8, 0);
+    scene.add(topGoldLight);
+
+    // Dynamic PointLight for the dramatic pack-opening reveal
+    const revealPointLight = new THREE.PointLight(0xFFE066, 0, 9);
+    scene.add(revealPointLight);
+
+    // Subtle soft ground shadow plane under the maison
+    const shadowCatcher = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 24),
+      new THREE.ShadowMaterial({ opacity: 0.16, color: 0x6b3e48 })
+    );
+    shadowCatcher.rotation.x = -Math.PI / 2;
+    shadowCatcher.position.y = -1.55;
+    shadowCatcher.receiveShadow = true;
+    scene.add(shadowCatcher);
+
+    // =========================================================================
+    // PROCEDURAL IVORY & GOLD ARCHITECTURAL ILLUSTRATION GENERATORS
+    // =========================================================================
+
+    /**
+     * Paints fine ivory stone-speckled paper grain onto any canvas context.
+     */
+    function fillIvoryStonePaper(ctx, w, h) {
+      ctx.fillStyle = '#FAF6EE';
+      ctx.fillRect(0, 0, w, h);
+
+      // Fine warm sandstone speckles like the L'Occitane 2025 box
+      for (let i = 0; i < (w * h) / 140; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const r = Math.random() * 1.4 + 0.4;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(196, 152, 72, 0.14)' : 'rgba(165, 140, 105, 0.11)';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    /**
+     * Draws intricate golden botanical & festive illustrations (Moravian stars,
+     * ribbed baubles, pinecones with bows, urn topiaries, arched lanterns, staircases).
+     */
+    function drawGoldenMotif(ctx, type, cx, cy, size) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.strokeStyle = '#9E7222';
+      ctx.fillStyle = '#E6B23C';
+      ctx.lineWidth = 2.2;
+
+      if (type === 'star') {
+        // 8-point faceted Moravian star (from photo 2 top-left)
+        const points = 8;
+        for (let i = 0; i < points; i++) {
+          const a = (i * Math.PI * 2) / points;
+          const nextA = ((i + 0.5) * Math.PI * 2) / points;
+          const prevA = ((i - 0.5) * Math.PI * 2) / points;
+          const outerR = i % 2 === 0 ? size : size * 0.72;
+          const innerR = size * 0.28;
+
+          // Left facet (bright gold)
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(prevA) * innerR, Math.sin(prevA) * innerR);
+          ctx.lineTo(Math.cos(a) * outerR, Math.sin(a) * outerR);
+          ctx.closePath();
+          ctx.fillStyle = '#F3C752';
+          ctx.fill();
+          ctx.stroke();
+
+          // Right facet (warm bronze-gold)
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * outerR, Math.sin(a) * outerR);
+          ctx.lineTo(Math.cos(nextA) * innerR, Math.sin(nextA) * innerR);
+          ctx.closePath();
+          ctx.fillStyle = '#C98F24';
+          ctx.fill();
+          ctx.stroke();
+        }
+        // Hanging ribbon
+        ctx.beginPath();
+        ctx.moveTo(0, -size * 0.72);
+        ctx.lineTo(0, -size * 1.15);
+        ctx.stroke();
+      } else if (type === 'bauble') {
+        // Ribbed golden lantern ornament (from photo 2 top-right)
+        ctx.beginPath();
+        ctx.moveTo(0, -size * 1.15);
+        ctx.lineTo(0, -size * 0.75);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.ellipse(0, 0, size * 0.68, size * 0.78, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#F2C14E';
+        ctx.fill();
+        ctx.stroke();
+
+        // Vertical ribs
+        [-0.42, -0.18, 0.18, 0.42].forEach((rx) => {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, Math.abs(rx) * size, size * 0.78, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+      } else if (type === 'pinecone') {
+        // Hanging pinecone with golden bow & pine needles (from photo 2 middle)
+        // Pine needles
+        ctx.strokeStyle = '#B88428';
+        for (let i = -5; i <= 5; i++) {
+          ctx.beginPath();
+          ctx.moveTo(0, -size * 0.45);
+          ctx.lineTo(i * size * 0.14, -size * 0.1 + Math.abs(i) * 2);
+          ctx.stroke();
+        }
+        // Golden ribbon bow
+        ctx.fillStyle = '#F3C752';
+        ctx.beginPath();
+        ctx.ellipse(-size * 0.22, -size * 0.52, size * 0.2, size * 0.11, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(size * 0.22, -size * 0.52, size * 0.2, size * 0.11, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Pinecone scales
+        for (let row = 0; row < 5; row++) {
+          const y = -size * 0.25 + row * size * 0.22;
+          const rowW = size * (0.42 - Math.abs(row - 2) * 0.08);
+          for (let col = -1; col <= 1; col++) {
+            ctx.beginPath();
+            ctx.ellipse(col * rowW * 0.55, y, rowW * 0.45, size * 0.14, 0, 0, Math.PI * 2);
+            ctx.fillStyle = (row + col) % 2 === 0 ? '#E8B84B' : '#FAF6EE';
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+      } else if (type === 'urn') {
+        // Classical Provençal urn with golden topiary bush (from photo 1 bottom flanks)
+        // Topiary foliage sphere
+        ctx.beginPath();
+        ctx.arc(0, -size * 0.38, size * 0.52, 0, Math.PI * 2);
+        ctx.fillStyle = '#DFA332';
+        ctx.fill();
+        ctx.stroke();
+        // Texture stipples on topiary
+        for (let i = 0; i < 28; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = Math.random() * size * 0.42;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * r, -size * 0.38 + Math.sin(a) * r, 3, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        // Urn bowl & pedestal
+        ctx.beginPath();
+        ctx.moveTo(-size * 0.46, size * 0.12);
+        ctx.lineTo(size * 0.46, size * 0.12);
+        ctx.lineTo(size * 0.32, size * 0.65);
+        ctx.lineTo(-size * 0.32, size * 0.65);
+        ctx.closePath();
+        ctx.fillStyle = '#FAF6EE';
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillRect(-size * 0.38, size * 0.65, size * 0.76, size * 0.18);
+        ctx.strokeRect(-size * 0.38, size * 0.65, size * 0.76, size * 0.18);
+      } else if (type === 'lantern') {
+        // Arched wall niche with hanging golden lantern (from photo 1 middle flanks)
+        ctx.beginPath();
+        ctx.arc(0, -size * 0.25, size * 0.45, Math.PI, 0);
+        ctx.lineTo(size * 0.45, size * 0.65);
+        ctx.lineTo(-size * 0.45, size * 0.65);
+        ctx.closePath();
+        ctx.fillStyle = '#FBE29C';
+        ctx.fill();
+        ctx.stroke();
+
+        // Lantern body
+        ctx.fillStyle = '#F4C34E';
+        ctx.fillRect(-size * 0.2, -size * 0.1, size * 0.4, size * 0.48);
+        ctx.strokeRect(-size * 0.2, -size * 0.1, size * 0.4, size * 0.48);
+        // Candle flame inside
+        ctx.beginPath();
+        ctx.ellipse(0, size * 0.14, 4, 9, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFDF5';
+        ctx.fill();
+      } else if (type === 'courtyard') {
+        // Grand courtyard staircase & candles (from photo 2 center panel)
+        ctx.fillStyle = '#F7DF9E';
+        ctx.fillRect(-size * 0.65, -size * 0.9, size * 1.3, size * 1.8);
+        ctx.strokeRect(-size * 0.65, -size * 0.9, size * 1.3, size * 1.8);
+
+        // Steps
+        for (let s = 0; s < 7; s++) {
+          const sy = size * 0.1 + s * size * 0.11;
+          ctx.fillStyle = s % 2 === 0 ? '#FAF6EE' : '#EAD39C';
+          ctx.fillRect(-size * 0.45, sy, size * 0.9, size * 0.11);
+          ctx.strokeRect(-size * 0.45, sy, size * 0.9, size * 0.11);
+        }
+        // Star above courtyard
+        ctx.restore();
+        drawGoldenMotif(ctx, 'star', cx, cy - size * 0.48, size * 0.26);
+        return;
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * Generates the main wall textures for each facade (Front, Back, Left, Right)
+     * in crisp ivory-white & golden line-art matching the L'Occitane 2025 house.
+     */
+    function createMaisonWallTexture(facade) {
+      const w = 1024;
+      const h = 1360;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      fillIvoryStonePaper(ctx, w, h);
+
+      // Fine gold architectural borders & corner ashlar stonework
+      ctx.strokeStyle = '#B8892D';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(18, 18, w - 36, h - 36);
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(28, 28, w - 56, h - 56);
+
+      // Ashlar stone blocks along left and right edges
+      for (let y = 36; y < h - 40; y += 46) {
+        ctx.strokeRect(28, y, 42, 46);
+        ctx.strokeRect(w - 70, y, 42, 46);
+      }
+
+      // Horizontal cornice moldings
+      ctx.fillStyle = '#F3E7CC';
+      ctx.fillRect(28, 430, w - 56, 20);
+      ctx.strokeRect(28, 430, w - 56, 20);
+      ctx.fillRect(28, 885, w - 56, 20);
+      ctx.strokeRect(28, 885, w - 56, 20);
+
+      if (facade === 'front') {
+        // Upper center crest & L'OCCITANE-style Provençal typography
+        ctx.strokeRect(w / 2 - 90, 62, 180, 125);
+        ctx.fillStyle = '#8C6218';
+        ctx.font = 'bold 28px "Playfair Display", Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('MAISON', w / 2, 232);
+        ctx.font = 'italic 20px "Playfair Display", Georgia, serif';
+        ctx.fillStyle = '#B08026';
+        ctx.fillText('EN PROVENCE', w / 2, 260);
+
+        // Arched lantern niches in middle-left and middle-right
+        drawGoldenMotif(ctx, 'lantern', 185, 650, 130);
+        drawGoldenMotif(ctx, 'lantern', w - 185, 650, 130);
+
+        // Classical urn topiaries at bottom-left and bottom-right
+        drawGoldenMotif(ctx, 'urn', 185, 1120, 145);
+        drawGoldenMotif(ctx, 'urn', w - 185, 1120, 145);
+
+        // Center grand arch framing around Door 21/15 double entrance
+        ctx.beginPath();
+        ctx.arc(w / 2, 540, 210, Math.PI, 0);
+        ctx.lineTo(w / 2 + 210, 1310);
+        ctx.lineTo(w / 2 - 210, 1310);
+        ctx.closePath();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#B8892D';
+        ctx.stroke();
+      } else if (facade === 'back') {
+        // Inspired directly by Photo 2: 3 vertical columns with stars, baubles, pinecones & central courtyard
+        ctx.strokeRect(338, 36, 348, h - 72);
+        drawGoldenMotif(ctx, 'star', 182, 235, 115);
+        drawGoldenMotif(ctx, 'bauble', w - 182, 235, 115);
+        drawGoldenMotif(ctx, 'courtyard', w / 2, 660, 240);
+        drawGoldenMotif(ctx, 'pinecone', 182, 660, 125);
+        drawGoldenMotif(ctx, 'pinecone', w - 182, 660, 125);
+        drawGoldenMotif(ctx, 'star', 182, 1110, 115);
+        drawGoldenMotif(ctx, 'star', w - 182, 1110, 115);
+      } else {
+        // Left & Right Wings: tall shuttered windows, botanical garlands & stars
+        drawGoldenMotif(ctx, 'star', 250, 230, 105);
+        drawGoldenMotif(ctx, 'bauble', w - 250, 230, 105);
+        drawGoldenMotif(ctx, 'pinecone', 250, 665, 115);
+        drawGoldenMotif(ctx, 'pinecone', w - 250, 665, 115);
+        drawGoldenMotif(ctx, 'urn', 250, 1120, 125);
+        drawGoldenMotif(ctx, 'urn', w - 250, 1120, 125);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    /**
+     * Generates the golden scalloped Provençal roof tiles texture (visible in both photos).
+     */
+    function createGoldenRoofTileTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      // Rich warm golden base
+      const grad = ctx.createLinearGradient(0, 0, 0, 512);
+      grad.addColorStop(0, '#F4C95D');
+      grad.addColorStop(1, '#D19324');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      const rows = 12;
+      const cols = 10;
+      const rowH = 512 / rows;
+      const colW = 512 / cols;
+
+      for (let r = 0; r <= rows; r++) {
+        for (let c = -1; c <= cols; c++) {
+          const x = c * colW + (r % 2 === 0 ? 0 : colW * 0.5);
+          const y = r * rowH;
+
+          ctx.beginPath();
+          ctx.arc(x + colW / 2, y, colW * 0.52, 0, Math.PI, false);
+          ctx.fillStyle = (r + c) % 2 === 0 ? '#EBB744' : '#D99B26';
+          ctx.fill();
+
+          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = '#8F6114';
+          ctx.stroke();
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 2);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    /**
+     * Generates the texture for the white cupola box labeled "24" on the roof
+     * (matching Photo 1 closely).
+     */
+    function createCupolaWallTexture(isFront) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      fillIvoryStonePaper(ctx, 512, 256);
+
+      ctx.strokeStyle = '#B8892D';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(10, 10, 492, 236);
+
+      // Decorative arch line along bottom
+      ctx.beginPath();
+      ctx.arc(256, 320, 210, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+
+      // Number "24" engraved in fine gold serif
+      ctx.fillStyle = '#7A5616';
+      ctx.font = 'bold 64px "Playfair Display", Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('24', 256, isFront ? 105 : 115);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    /**
+     * Generates an ivory & gold shutter/window door panel for Doors 1..23.
+     */
+    function createDoorPanelTexture(doorNumber, style = 'window') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = style === 'grand' ? 420 : 256;
+      const ctx = canvas.getContext('2d');
+
+      if (style === 'grand') {
+        // Golden grand double entrance doors (Photo 1 center)
+        const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+        grad.addColorStop(0, '#F7CE68');
+        grad.addColorStop(0.5, '#E5AB35');
+        grad.addColorStop(1, '#CC8E1E');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.strokeStyle = '#8A5E12';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+        ctx.strokeRect(24, 28, canvas.width - 48, 165);
+        ctx.strokeRect(24, 215, canvas.width - 48, 175);
+
+        // Ornate gold filigree ring around number
+        ctx.beginPath();
+        ctx.arc(canvas.width / 2, 112, 42, 0, Math.PI * 2);
+        ctx.fillStyle = '#FAF6EE';
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      } else {
+        // Ivory & Gold Window / Shutter Door Panel
+        fillIvoryStonePaper(ctx, canvas.width, canvas.height);
+
+        // Gold outer border
+        ctx.strokeStyle = '#B8892D';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+
+        // Inner golden window pane grid
+        ctx.fillStyle = doorNumber % 2 === 0 ? '#F7D374' : '#FAF6EE';
+        ctx.fillRect(24, 24, canvas.width - 48, canvas.height - 48);
+        ctx.lineWidth = 3;
+        ctx.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
+
+        // Cross mullions
+        ctx.beginPath();
+        ctx.moveTo(canvas.width / 2, 24);
+        ctx.lineTo(canvas.width / 2, canvas.height - 24);
+        ctx.moveTo(24, canvas.height / 2);
+        ctx.lineTo(canvas.width - 24, canvas.height / 2);
+        ctx.stroke();
+
+        // Ivory medallion badge for crisp legibility
+        ctx.beginPath();
+        ctx.arc(canvas.width / 2, canvas.height / 2, 46, 0, Math.PI * 2);
+        ctx.fillStyle = '#FAF6EE';
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = '#B8892D';
+        ctx.stroke();
+      }
+
+      // Door number
+      ctx.fillStyle = '#7A5616';
+      ctx.font = 'bold 46px "Playfair Display", Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(doorNumber), canvas.width / 2, (style === 'grand' ? 114 : canvas.height / 2 + 2));
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // =========================================================================
+    // BUILD THE 3D L'OCCITANE-INSPIRED IVORY & GOLD MAISON
+    // =========================================================================
+    const houseGroup = new THREE.Group();
+    scene.add(houseGroup);
+
+    const houseW = 3.8;
+    const houseH = 5.1;
+    const houseD = 3.8;
+
+    // 1. Main Ivory & Gold Manor Walls
+    const wallMats = [
+      new THREE.MeshStandardMaterial({ map: createMaisonWallTexture('right'), roughness: 0.78 }), // +X
+      new THREE.MeshStandardMaterial({ map: createMaisonWallTexture('left'), roughness: 0.78 }),  // -X
+      new THREE.MeshStandardMaterial({ color: 0xFAF6EE, roughness: 0.8 }),                         // +Y
+      new THREE.MeshStandardMaterial({ color: 0xE6D8BE, roughness: 0.8 }),                         // -Y
+      new THREE.MeshStandardMaterial({ map: createMaisonWallTexture('front'), roughness: 0.78 }), // +Z
+      new THREE.MeshStandardMaterial({ map: createMaisonWallTexture('back'), roughness: 0.78 })   // -Z
+    ];
+
+    const houseBody = new THREE.Mesh(new THREE.BoxGeometry(houseW, houseH, houseD), wallMats);
+    houseBody.position.y = 1.0;
+    houseBody.castShadow = true;
+    houseBody.receiveShadow = true;
+    houseGroup.add(houseBody);
+
+    // 2. Truncated Golden Tiled Hipped Roof (matching Photo 1 & 2)
+    const goldTileTex = createGoldenRoofTileTexture();
+    const truncRoofHeight = 1.15;
+    // CylinderGeometry with 4 radial segments rotated 45deg creates a crisp 4-sided truncated pyramid
+    const truncRoofGeo = new THREE.CylinderGeometry(1.42, 2.78, truncRoofHeight, 4, 1);
+    truncRoofGeo.rotateY(Math.PI / 4);
+    const truncRoofMat = new THREE.MeshStandardMaterial({
+      map: goldTileTex,
+      roughness: 0.48,
+      metalness: 0.28
+    });
+    const truncRoof = new THREE.Mesh(truncRoofGeo, truncRoofMat);
+    truncRoof.position.y = 1.0 + houseH / 2 + truncRoofHeight / 2;
+    truncRoof.castShadow = true;
+    houseGroup.add(truncRoof);
+
+    // Subtle golden cornice molding between walls and roof
+    const corniceMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(houseW + 0.14, 0.1, houseD + 0.14),
+      new THREE.MeshStandardMaterial({ color: 0xD99B26, roughness: 0.4, metalness: 0.45 })
+    );
+    corniceMesh.position.y = 1.0 + houseH / 2 + 0.02;
+    houseGroup.add(corniceMesh);
+
+    // =========================================================================
+    // DOOR 24: THE CENTER ROOF CUPOLA / LANTERN BOX (LIFTS OFF WHEN CLICKED!)
+    // =========================================================================
+    const cupolaBaseY = 1.0 + houseH / 2 + truncRoofHeight;
+    const cupolaGroup = new THREE.Group();
+    cupolaGroup.position.set(0, cupolaBaseY, 0);
+    houseGroup.add(cupolaGroup);
+
+    // Glowing golden interior core revealed underneath when Door 24 lifts off
+    const cupolaGlowCore = new THREE.Mesh(
+      new THREE.BoxGeometry(1.45, 0.45, 1.45),
+      new THREE.MeshBasicMaterial({ color: 0xFFE680 })
+    );
+    cupolaGlowCore.position.set(0, cupolaBaseY + 0.22, 0);
+    houseGroup.add(cupolaGlowCore);
+
+    // White rectangular cupola box labeled "24"
+    const cupolaW = 1.72;
+    const cupolaH = 0.62;
+    const cupolaD = 1.72;
+    const cupolaBoxMats = [
+      new THREE.MeshStandardMaterial({ map: createCupolaWallTexture(false), roughness: 0.72 }),
+      new THREE.MeshStandardMaterial({ map: createCupolaWallTexture(false), roughness: 0.72 }),
+      new THREE.MeshStandardMaterial({ color: 0xFAF6EE, roughness: 0.75 }),
+      new THREE.MeshStandardMaterial({ color: 0xFFE885, roughness: 0.4 }),
+      new THREE.MeshStandardMaterial({ map: createCupolaWallTexture(true), roughness: 0.72 }),
+      new THREE.MeshStandardMaterial({ map: createCupolaWallTexture(false), roughness: 0.72 })
+    ];
+    const cupolaBox = new THREE.Mesh(new THREE.BoxGeometry(cupolaW, cupolaH, cupolaD), cupolaBoxMats);
+    cupolaBox.position.y = cupolaH / 2;
+    cupolaBox.castShadow = true;
+    cupolaGroup.add(cupolaBox);
+
+    // Top golden pyramid cap of the cupola
+    const cupolaCapH = 0.68;
+    const cupolaCapGeo = new THREE.ConeGeometry(1.26, cupolaCapH, 4);
+    cupolaCapGeo.rotateY(Math.PI / 4);
+    const cupolaCapMat = new THREE.MeshStandardMaterial({
+      map: goldTileTex,
+      roughness: 0.42,
+      metalness: 0.35,
+      emissive: new THREE.Color(0xD49B2A),
+      emissiveIntensity: 0.0
+    });
+    const cupolaCap = new THREE.Mesh(cupolaCapGeo, cupolaCapMat);
+    cupolaCap.position.y = cupolaH + cupolaCapH / 2;
+    cupolaCap.castShadow = true;
+    cupolaGroup.add(cupolaCap);
+
+    // Register both cupola meshes so tapping anywhere on the roof lantern triggers Day 24
+    const interactiveMeshes = [];
+    cupolaBox.userData = { doorNumber: 24 };
+    cupolaCap.userData = { doorNumber: 24 };
+    interactiveMeshes.push(cupolaBox, cupolaCap);
+
+    // =========================================================================
+    // DOORS 1 TO 23 AROUND THE 4 FACADES
+    // =========================================================================
+    const doorRegistry = {};
+
+    const wallDoorPlacements = [
+      // FRONT FACADE (+Z - Photo 1 layout: 3 upper windows + grand double entrance doors)
+      { num: 1,  facade: 'front', x: -1.16, y: 2.55, w: 0.76, h: 0.96, style: 'window' },
+      { num: 8,  facade: 'front', x:  0.00, y: 2.55, w: 0.76, h: 0.78, style: 'window' },
+      { num: 15, facade: 'front', x:  1.16, y: 2.55, w: 0.76, h: 0.96, style: 'window' },
+      { num: 19, facade: 'front', x: -0.44, y: 0.25, w: 0.74, h: 1.85, style: 'grand' },
+      { num: 22, facade: 'front', x:  0.44, y: 0.25, w: 0.74, h: 1.85, style: 'grand' },
+
+      // RIGHT FACADE (+X - East Wing: 6 doors)
+      { num: 2,  facade: 'right', x: -0.85, y: 2.55, w: 0.86, h: 0.96, style: 'window' },
+      { num: 6,  facade: 'right', x:  0.85, y: 2.55, w: 0.86, h: 0.96, style: 'window' },
+      { num: 10, facade: 'right', x: -0.85, y: 1.02, w: 0.86, h: 0.96, style: 'window' },
+      { num: 14, facade: 'right', x:  0.85, y: 1.02, w: 0.86, h: 0.96, style: 'window' },
+      { num: 17, facade: 'right', x: -0.85, y: -0.52, w: 0.86, h: 0.96, style: 'window' },
+      { num: 20, facade: 'right', x:  0.85, y: -0.52, w: 0.86, h: 0.96, style: 'window' },
+
+      // BACK FACADE (-Z - Photo 2 layout: 6 doors)
+      { num: 3,  facade: 'back', x: -1.16, y: 2.55, w: 0.78, h: 0.96, style: 'window' },
+      { num: 7,  facade: 'back', x:  1.16, y: 2.55, w: 0.78, h: 0.96, style: 'window' },
+      { num: 11, facade: 'back', x: -1.16, y: 1.02, w: 0.78, h: 0.96, style: 'window' },
+      { num: 13, facade: 'back', x:  1.16, y: 1.02, w: 0.78, h: 0.96, style: 'window' },
+      { num: 16, facade: 'back', x: -1.16, y: -0.52, w: 0.78, h: 0.96, style: 'window' },
+      { num: 21, facade: 'back', x:  1.16, y: -0.52, w: 0.78, h: 0.96, style: 'window' },
+
+      // LEFT FACADE (-X - West Wing: 6 doors)
+      { num: 4,  facade: 'left', x: -0.85, y: 2.55, w: 0.86, h: 0.96, style: 'window' },
+      { num: 5,  facade: 'left', x:  0.85, y: 2.55, w: 0.86, h: 0.96, style: 'window' },
+      { num: 9,  facade: 'left', x: -0.85, y: 1.02, w: 0.86, h: 0.96, style: 'window' },
+      { num: 12, facade: 'left', x:  0.85, y: 1.02, w: 0.86, h: 0.96, style: 'window' },
+      { num: 18, facade: 'left', x: -0.85, y: -0.52, w: 0.86, h: 0.96, style: 'window' },
+      { num: 23, facade: 'left', x:  0.85, y: -0.52, w: 0.86, h: 0.96, style: 'window' },
+    ];
+
+    wallDoorPlacements.forEach((cfg) => {
+      const isPreOpened = cfg.num <= 14;
+      const isAlreadyOpened = openedDoors.has(cfg.num);
+
+      const facadeContainer = new THREE.Group();
+      const outwardNormal = new THREE.Vector3(0, 0, 1);
+
+      if (cfg.facade === 'front') {
+        facadeContainer.position.set(0, 0, houseD / 2 + 0.008);
+        outwardNormal.set(0, 0, 1);
+      } else if (cfg.facade === 'right') {
+        facadeContainer.position.set(houseW / 2 + 0.008, 0, 0);
+        facadeContainer.rotation.y = Math.PI / 2;
+        outwardNormal.set(1, 0, 0);
+      } else if (cfg.facade === 'back') {
+        facadeContainer.position.set(0, 0, -houseD / 2 - 0.008);
+        facadeContainer.rotation.y = Math.PI;
+        outwardNormal.set(0, 0, -1);
+      } else if (cfg.facade === 'left') {
+        facadeContainer.position.set(-houseW / 2 - 0.008, 0, 0);
+        facadeContainer.rotation.y = -Math.PI / 2;
+        outwardNormal.set(-1, 0, 0);
+      }
+
+      // Recessed interior backing behind the door:
+      // Days 1-14 have a muted warm parchment/shadow recess; 15+ glow warm gold once opened
+      const backingMat = new THREE.MeshBasicMaterial({
+        color: isPreOpened ? 0x8C7355 : (isAlreadyOpened ? 0xFFE382 : 0x5C4426)
+      });
+      const backingMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(cfg.w * 0.94, cfg.h * 0.94),
+        backingMat
+      );
+      backingMesh.position.set(cfg.x, cfg.y, 0.004);
+      facadeContainer.add(backingMesh);
+
+      // Fine golden door frame trim
+      const frameMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(cfg.w + 0.05, cfg.h + 0.05, 0.025),
+        new THREE.MeshStandardMaterial({ color: 0xC99228, metalness: 0.55, roughness: 0.35 })
+      );
+      frameMesh.position.set(cfg.x, cfg.y, 0.01);
+      facadeContainer.add(frameMesh);
+
+      // Hinge pivot on the left edge (or right edge for right double door #22)
+      const hingeRight = cfg.num === 22;
+      const hingePivot = new THREE.Group();
+      hingePivot.position.set(
+        hingeRight ? cfg.x + cfg.w / 2 : cfg.x - cfg.w / 2,
+        cfg.y,
+        0.028
+      );
+
+      const doorTex = createDoorPanelTexture(cfg.num, cfg.style);
+      const doorMat = new THREE.MeshStandardMaterial({
+        map: doorTex,
+        roughness: 0.52,
+        metalness: 0.18,
+        emissive: new THREE.Color(0xE6B23C),
+        emissiveIntensity: 0.0
+      });
+
+      const doorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(cfg.w, cfg.h, 0.032),
+        doorMat
+      );
+      doorMesh.position.set(hingeRight ? -cfg.w / 2 : cfg.w / 2, 0, 0);
+      doorMesh.userData = { doorNumber: cfg.num };
+
+      // ONLY register doors 15–23 as interactive! Days 1–14 do completely nothing.
+      if (!isPreOpened) {
+        interactiveMeshes.push(doorMesh);
+      }
+
+      hingePivot.add(doorMesh);
+      facadeContainer.add(hingePivot);
+      houseGroup.add(facadeContainer);
+
+      const openAngle = hingeRight ? Math.PI * 0.62 : -Math.PI * 0.62;
+      if (isAlreadyOpened) {
+        hingePivot.rotation.y = openAngle;
+      }
+
+      doorRegistry[cfg.num] = {
+        num: cfg.num,
+        isCupola: false,
+        isPreOpened,
+        facade: cfg.facade,
+        pivot: hingePivot,
+        doorMesh,
+        doorMat,
+        backingMat,
+        outwardNormal,
+        shakeTime: 0,
+        openAngle,
+        targetOpenAngle: isAlreadyOpened ? openAngle : 0
+      };
+    });
+
+    // Register Door 24 (Center Cupola Roof) in doorRegistry
+    const is24Opened = openedDoors.has(24);
+    doorRegistry[24] = {
+      num: 24,
+      isCupola: true,
+      isPreOpened: false,
+      facade: 'roof',
+      group: cupolaGroup,
+      doorMesh: cupolaBox,
+      doorMat: cupolaCapMat,
+      outwardNormal: new THREE.Vector3(0, 1, 0),
+      shakeTime: 0,
+      baseY: cupolaBaseY,
+      targetLiftY: is24Opened ? cupolaBaseY + 0.55 : cupolaBaseY,
+      targetTiltZ: is24Opened ? -0.18 : 0
+    };
+    if (is24Opened) {
+      cupolaGroup.position.y = cupolaBaseY + 0.55;
+      cupolaGroup.rotation.z = -0.18;
+    }
+
+    // =========================================================================
+    // CAMERA GLIDE & RAYCAST INTERACTION (ZERO EXTRA UI)
+    // =========================================================================
+    let cameraTween = null;
+
+    function smoothMoveCameraTo(targetPos, lookAtPos = new THREE.Vector3(0, 1.55, 0), duration = 850) {
+      cameraTween = {
+        startPos: camera.position.clone(),
+        endPos: targetPos.clone(),
+        startTarget: controls.target.clone(),
+        endTarget: lookAtPos.clone(),
+        startTime: performance.now(),
+        duration
+      };
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+    let pointerDownTime = 0;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      pointerDownTime = performance.now();
+      controls.autoRotate = false; // Pause idle spin when user interacts
+      if (!isAnimatingReveal) cameraTween = null;
+    });
+
+    // Subtle hover cursor pointer ONLY on interactive doors (15–24)
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (isAnimatingReveal) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveMeshes, false);
+      renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (isAnimatingReveal) return;
+
+      const dx = e.clientX - pointerDownPos.x;
+      const dy = e.clientY - pointerDownPos.y;
+      const distanceMoved = Math.hypot(dx, dy);
+      const elapsed = performance.now() - pointerDownTime;
+
+      if (distanceMoved < 10 && elapsed < 450) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(interactiveMeshes, false);
+
+        if (hits.length > 0) {
+          const doorNum = hits[0].object.userData.doorNumber;
+          if (doorNum && doorNum >= 15) {
+            handleDoorTap(doorNum);
+          }
+        }
+      }
+    });
+
+    // =========================================================================
+    // DOOR INTERACTION & DRAMATIC "FIFA PACK" REVEAL (INCLUDING CUPOLA 24)
+    // =========================================================================
+    function handleDoorTap(doorNum) {
+      if (doorNum <= 14) return; // Days 1-14 do completely nothing
+      const entry = doorRegistry[doorNum];
+      if (!entry) return;
+
+      // Locked future door
+      if (!isDoorUnlocked(doorNum)) {
+        entry.shakeTime = 0.5;
+        showToast(`Opens December ${doorNum}`);
+        return;
+      }
+
+      // Already opened -> reopen gift modal gently
+      if (openedDoors.has(doorNum)) {
+        openSurpriseModal(doorNum);
+        return;
+      }
+
+      // Trigger dramatic FIFA-pack opening animation!
+      triggerDramaticPackReveal(entry);
+    }
+
+    function triggerDramaticPackReveal(entry) {
+      isAnimatingReveal = true;
+      controls.enabled = false;
+      controls.autoRotate = false;
+
+      const worldPos = new THREE.Vector3();
+      entry.doorMesh.getWorldPosition(worldPos);
+
+      // Step A: Smoothly zoom camera toward the door (or elevated angle for Roof Cupola 24)
+      let zoomPos;
+      if (entry.isCupola) {
+        zoomPos = new THREE.Vector3(3.4, worldPos.y + 2.8, 4.6);
+      } else {
+        zoomPos = worldPos.clone().add(entry.outwardNormal.clone().multiplyScalar(4.3));
+        zoomPos.y = worldPos.y + 0.1;
+      }
+      smoothMoveCameraTo(zoomPos, worldPos, 650);
+
+      revealPointLight.position.copy(worldPos).add(
+        entry.isCupola ? new THREE.Vector3(0, 0.2, 0) : entry.outwardNormal.clone().multiplyScalar(0.3)
+      );
+
+      // Step B: Suspense tremble + building golden light
+      const suspenseStart = performance.now();
+      const suspenseDuration = 950;
+      const sunburst = document.getElementById('sunburst-rays');
+      const flashOverlay = document.getElementById('golden-flash-overlay');
+
+      function runSuspenseFrame(now) {
+        const t = Math.min(1, (now - suspenseStart) / suspenseDuration);
+        const shakeAmp = 0.045 * Math.sin(t * Math.PI);
+
+        if (entry.isCupola) {
+          entry.group.position.x = Math.sin(now * 0.07) * shakeAmp * 0.6;
+          entry.group.position.y = entry.baseY + t * 0.12;
+        } else {
+          entry.pivot.rotation.y = Math.sin(now * 0.065) * shakeAmp;
+        }
+
+        entry.doorMat.emissiveIntensity = t * 1.15;
+        revealPointLight.intensity = t * 7.0;
+
+        // Subtle tension camera micro-shake
+        camera.position.x += (Math.random() - 0.5) * 0.022 * t;
+        camera.position.y += (Math.random() - 0.5) * 0.022 * t;
+
+        if (t < 1) {
+          requestAnimationFrame(runSuspenseFrame);
+        } else {
+          // Step C: GRAND BURST!
+          entry.doorMat.emissiveIntensity = 0.2;
+
+          if (entry.isCupola) {
+            entry.group.position.x = 0;
+            entry.targetLiftY = entry.baseY + 0.58;
+            entry.targetTiltZ = -0.18;
+          } else {
+            entry.backingMat.color.setHex(0xFFE885);
+            entry.targetOpenAngle = entry.openAngle;
+          }
+
+          openedDoors.add(entry.num);
+          saveOpenedDoors();
+
+          sunburst.classList.add('active');
+          flashOverlay.classList.add('active');
+
+          if (typeof confetti === 'function') {
+            confetti({
+              particleCount: 95,
+              spread: 80,
+              origin: { y: 0.55 },
+              colors: ['#D49B2A', '#FFE885', '#FAF6EE', '#E8B84B', '#F4D5DC']
+            });
+          }
+
+          setTimeout(() => {
+            flashOverlay.classList.remove('active');
+            revealPointLight.intensity = 1.4;
+            openSurpriseModal(entry.num);
+          }, 520);
+
+          setTimeout(() => {
+            sunburst.classList.remove('active');
+            revealPointLight.intensity = 0;
+            isAnimatingReveal = false;
+            controls.enabled = true;
+          }, 1300);
+        }
+      }
+
+      requestAnimationFrame(runSuspenseFrame);
+    }
+
+    // =========================================================================
+    // SURPRISE MODAL & LOCKED TOAST
+    // =========================================================================
+    function openSurpriseModal(doorNum) {
+      const data = ADVENT_DAYS[doorNum] || {
+        title: `December ${doorNum}`,
+        subtitle: "Maison de l'Avent",
+        message: "A special surprise just for you!"
+      };
+
+      document.getElementById('modal-day-badge').textContent = `December ${doorNum}`;
+      document.getElementById('modal-title').textContent = data.title;
+      document.getElementById('modal-subtitle').textContent = data.subtitle || `December ${doorNum}`;
+      document.getElementById('modal-message').textContent = data.message;
+
+      const imgWrapper = document.getElementById('modal-image-wrapper');
+      const imgEl = document.getElementById('modal-image');
+      if (data.image && data.image.trim() !== '') {
+        imgEl.src = data.image;
+        imgWrapper.classList.remove('hidden');
+      } else {
+        imgWrapper.classList.add('hidden');
+        imgEl.src = '';
+      }
+
+      const vidWrapper = document.getElementById('modal-video-wrapper');
+      const vidIframe = document.getElementById('modal-video-iframe');
+      if (data.videoUrl && data.videoUrl.trim() !== '') {
+        vidIframe.src = data.videoUrl;
+        vidWrapper.classList.remove('hidden');
+      } else {
+        vidWrapper.classList.add('hidden');
+        vidIframe.src = '';
+      }
+
+      const voucherBox = document.getElementById('modal-voucher-box');
+      const voucherText = document.getElementById('modal-voucher-text');
+      if (data.voucher && data.voucher.trim() !== '') {
+        voucherText.textContent = data.voucher;
+        voucherBox.classList.remove('hidden');
+      } else {
+        voucherBox.classList.add('hidden');
+      }
+
+      const modal = document.getElementById('surprise-modal');
+      const card = document.getElementById('surprise-card');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      requestAnimationFrame(() => {
+        modal.classList.remove('opacity-0');
+        card.classList.remove('scale-95');
+        card.classList.add('scale-100');
+      });
+    }
+
+    function closeSurpriseModal() {
+      const modal = document.getElementById('surprise-modal');
+      const card = document.getElementById('surprise-card');
+      const vidIframe = document.getElementById('modal-video-iframe');
+
+      modal.classList.add('opacity-0');
+      card.classList.remove('scale-100');
+      card.classList.add('scale-95');
+
+      setTimeout(() => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        vidIframe.src = '';
+      }, 280);
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toast-banner');
+      document.getElementById('toast-text').textContent = msg;
+      banner.classList.remove('opacity-0', 'translate-y-2');
+      banner.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.classList.add('opacity-0', 'translate-y-2');
+        banner.classList.remove('opacity-100', 'translate-y-0');
+      }, 2200);
+    }
+
+    // =========================================================================
+    // MAIN ANIMATION LOOP & RESIZE
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      const elapsed = clock.getElapsedTime();
+      const todayNum = getEffectiveDecemberDay();
+
+      // Smooth camera glide
+      if (cameraTween) {
+        const progress = Math.min(1, (performance.now() - cameraTween.startTime) / cameraTween.duration);
+        const ease = 1 - Math.pow(1 - progress, 3);
+        camera.position.lerpVectors(cameraTween.startPos, cameraTween.endPos, ease);
+        controls.target.lerpVectors(cameraTween.startTarget, cameraTween.endTarget, ease);
+        if (progress >= 1) cameraTween = null;
+      }
+
+      // Animate doors 15–24
+      Object.values(doorRegistry).forEach((entry) => {
+        if (entry.isPreOpened) return; // Days 1–14 stay statically swung open
+
+        if (entry.isCupola) {
+          if (!isAnimatingReveal) {
+            entry.group.position.y += (entry.targetLiftY - entry.group.position.y) * Math.min(1, dt * 6);
+            entry.group.rotation.z += (entry.targetTiltZ - entry.group.rotation.z) * Math.min(1, dt * 6);
+          }
+          if (entry.shakeTime > 0) {
+            entry.shakeTime -= dt;
+            entry.group.rotation.z = Math.sin(elapsed * 55) * 0.05 * (entry.shakeTime / 0.5);
+          }
+        } else {
+          if (!isAnimatingReveal) {
+            entry.pivot.rotation.y += (entry.targetOpenAngle - entry.pivot.rotation.y) * Math.min(1, dt * 7);
+          }
+          if (entry.shakeTime > 0) {
+            entry.shakeTime -= dt;
+            entry.pivot.rotation.z = Math.sin(elapsed * 55) * 0.07 * (entry.shakeTime / 0.5);
+          } else {
+            entry.pivot.rotation.z = 0;
+          }
+        }
+
+        // Subtle golden shimmer on today's unopened door
+        if (!isAnimatingReveal) {
+          if (entry.num === todayNum && !openedDoors.has(entry.num)) {
+            entry.doorMat.emissiveIntensity = 0.16 + Math.sin(elapsed * 3.2) * 0.12;
+          } else {
+            entry.doorMat.emissiveIntensity = 0.0;
+          }
+        }
+      });
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>
